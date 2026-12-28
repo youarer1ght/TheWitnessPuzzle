@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Witness 求解器 · 极速录题 · 参考回测 · 谜题生成</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body data-theme="mountain">
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <h1>The Witness 工作台</h1>
+      <span class="brand-sub">零依赖符号求解器 · 极速录题 · 参考回测 · 谜题生成</span>
+    </div>
+    <div class="topbar-actions">
+      <select id="themeSelect" class="input select top-select" title="切换区域主题">
+        <option value="symmetry">主题: 对称岛</option>
+        <option value="swamp">主题: 沼泽</option>
+        <option value="quarry">主题: 采石场</option>
+        <option value="mountain" selected>主题: 山顶</option>
+        <option value="town">主题: 小镇</option>
+      </select>
+      <button id="btnSoundToggle" class="btn btn-sm btn-ghost" title="开关合成音效">🔊 音效</button>
+      <select id="presetSelect" class="input select top-select">
+        <option value="">载入经典预设…</option>
+      </select>
+      <button id="btnJsonModal" class="btn btn-sm btn-ghost">JSON</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- Left Panel: Board & Fast-Input Symbol Editor -->
+    <aside class="panel panel-left">
+      <section class="card">
+        <div class="row-between">
+          <h2>棋盘与拓扑</h2>
+          <div class="row-actions">
+            <button id="btnUndo" class="btn btn-sm btn-ghost" title="撤销 (Ctrl+Z)">↶ 撤销</button>
+            <button id="btnClearBoard" class="btn btn-sm btn-ghost">清空</button>
+          </div>
+        </div>
+        <div class="grid-row-2">
+          <label class="field">
+            <span>宽 (W)</span>
+            <input id="inputWidth" type="number" min="1" max="7" value="4" class="input" />
+          </label>
+          <label class="field">
+            <span>高 (H)</span>
+            <input id="inputHeight" type="number" min="1" max="7" value="4" class="input" />
+          </label>
+        </div>
+        <label class="field">
+          <span>对称模式</span>
+          <select id="selectSymmetry" class="input select">
+            <option value="none">无对称</option>
+            <option value="horizontal">水平轴对称 (左右镜像)</option>
+            <option value="vertical">垂直轴对称 (上下镜像)</option>
+            <option value="rotational">中心对称 (180° 旋转)</option>
+            <option value="pillar_parallel">圆柱平行双线</option>
+          </select>
+        </label>
+        <label class="checkbox-label">
+          <input id="checkPillar" type="checkbox" />
+          <span>圆柱卷绕 (Pillar)</span>
+        </label>
+      </section>
+
+      <section class="card">
+        <h2>编辑工具 <span class="kbd-hint">(快捷键 1-0 / - / =)</span></h2>
+        <div id="toolPalette" class="tool-grid">
+          <button class="tool-btn active" data-tool="draw"><kbd>1</kbd> 画线</button>
+          <button class="tool-btn" data-tool="erase"><kbd>2</kbd> 擦除</button>
+          <button class="tool-btn" data-tool="start"><kbd>3</kbd> 起点</button>
+          <button class="tool-btn" data-tool="exit"><kbd>4</kbd> 终点</button>
+          <button class="tool-btn" data-tool="broken"><kbd>5</kbd> 断边</button>
+          <button class="tool-btn" data-tool="hexagon"><kbd>6</kbd> 六边</button>
+          <button class="tool-btn" data-tool="square"><kbd>7</kbd> 色块</button>
+          <button class="tool-btn" data-tool="star"><kbd>8</kbd> 星星</button>
+          <button class="tool-btn" data-tool="triangle"><kbd>9</kbd> 三角</button>
+          <button class="tool-btn" data-tool="polyomino"><kbd>0</kbd> 方块</button>
+          <button class="tool-btn" data-tool="negation"><kbd>-</kbd> 消除</button>
+          <button class="tool-btn" data-tool="missing"><kbd>=</kbd> 挖空</button>
+        </div>
+
+        <div id="optHex" class="tool-opt hidden">
+          <label class="field">
+            <span>六边形线条颜色要求</span>
+            <select id="hexLineColor" class="input select">
+              <option value="any">黑色 (任意线)</option>
+              <option value="line_a">主线 LINE_A (青色)</option>
+              <option value="line_b">副线 LINE_B (黄色)</option>
+            </select>
+          </label>
+        </div>
+
+        <div id="optColor" class="tool-opt hidden">
+          <span class="field-label">元素颜色</span>
+          <div id="colorSwatches" class="swatch-row"></div>
+          <input id="customColor" type="text" class="input input-sm" value="black" placeholder="自定义颜色名" />
+        </div>
+
+        <div id="optTriangle" class="tool-opt hidden">
+          <label class="field">
+            <span>三角形数量 (邻边数)</span>
+            <select id="triangleCount" class="input select">
+              <option value="1">1</option>
+              <option value="2" selected>2</option>
+              <option value="3">3</option>
+            </select>
+          </label>
+        </div>
+
+        <div id="optPoly" class="tool-opt hidden">
+          <span class="field-label">点击定义形状 (4×4)</span>
+          <div id="polyEditorGrid" class="poly-grid"></div>
+          <div class="row-between">
+            <label class="checkbox-label">
+              <input id="polyRotatable" type="checkbox" />
+              <span>可旋转</span>
+            </label>
+            <label class="checkbox-label">
+              <input id="polyNegative" type="checkbox" />
+              <span>空心减法</span>
+            </label>
+          </div>
+          <button id="btnPolyClear" class="btn btn-sm btn-ghost">重置形状</button>
+        </div>
+
+        <p id="toolHint" class="hint-text">按住拖拽或点击同行/同列顶点直线连过去；Space 求解，Esc 清空，右键取消/擦除。</p>
+      </section>
+    </aside>
+
+    <!-- Center Panel: Full-Height Canvas & Compact Controls -->
+    <section class="panel panel-center">
+      <div class="toolbar">
+        <select id="solverSelect" class="input select solver-select">
+          <option value="pruned">剪枝求解器</option>
+          <option value="naive">暴力对比</option>
+        </select>
+        <button id="btnSolveFirst" class="btn btn-primary" title="快捷键 Space">求解 (首解)</button>
+        <button id="btnSolveAll" class="btn">枚举多解</button>
+        <button id="btnSolveTrace" class="btn btn-accent">搜索回放</button>
+        <button id="btnValidatePath" class="btn btn-ghost">校验路径</button>
+        <button id="btnClearPath" class="btn btn-ghost" title="快捷键 Esc">清空路径</button>
+        <span id="coordReadout" class="coord-readout">坐标: -</span>
+      </div>
+
+      <div id="canvasStage" class="canvas-stage">
+        <canvas id="boardCanvas"></canvas>
+        <div id="statusToast" class="toast hidden"></div>
+      </div>
+
+      <div class="bottom-dock">
+        <div class="dock-row">
+          <label class="checkbox-label">
+            <input id="checkOverlay" type="checkbox" />
+            <span>底图</span>
+          </label>
+          <label class="opacity-control" title="底图透明度">
+            <span>透</span>
+            <input id="rangeOverlay" type="range" min="0" max="85" value="40" />
+            <span id="overlayVal">40%</span>
+          </label>
+          <label class="opacity-control" title="底图缩放比例">
+            <span>缩</span>
+            <input id="rangeOverlayScale" type="range" min="50" max="180" value="100" />
+            <span id="overlayScaleVal">100%</span>
+          </label>
+          <label class="opacity-control" title="底图水平偏移">
+            <span>X</span>
+            <input id="rangeOverlayX" type="range" min="-150" max="150" value="0" />
+          </label>
+          <label class="opacity-control" title="底图垂直偏移">
+            <span>Y</span>
+            <input id="rangeOverlayY" type="range" min="-150" max="150" value="0" />
+          </label>
+          <button id="btnResetOverlay" class="btn btn-sm btn-ghost" title="重置底图位置与缩放">重置</button>
+          <div class="stat-pills">
+            <span class="stat-pill">耗时 <strong id="statTime">-</strong></span>
+            <span class="stat-pill">节点 <strong id="statNodes">-</strong></span>
+            <span class="stat-pill" title="剪枝细分: 出口 / 六边 / 三角 / 区域">剪枝 <strong id="statPruned">-</strong></span>
+            <span class="stat-pill">解 <strong id="statSolutions">-</strong></span>
+            <span class="stat-pill stat-pill-reasons" id="statReasons">出口 0 / 六边 0 / 三角 0 / 区域 0</span>
+          </div>
+        </div>
+
+        <div id="playBar" class="sub-bar play-bar hidden">
+          <span id="playStatus" class="mono">🎮 游玩模式 · 隐藏答案中</span>
+          <div class="row-actions">
+            <button id="btnHintStep" class="btn btn-sm btn-accent">提示下一步 (+2)</button>
+            <button id="btnRevealAnswer" class="btn btn-sm btn-primary">显示答案</button>
+          </div>
+        </div>
+
+        <div id="solutionBar" class="sub-bar hidden">
+          <button id="btnPrevSol" class="btn btn-sm">◀ 上一解</button>
+          <span id="solCounter" class="mono">解 1 / 1</span>
+          <button id="btnNextSol" class="btn btn-sm">下一解 ▶</button>
+          <button id="btnUseSolAsPath" class="btn btn-sm btn-ghost">设为参考路径</button>
+        </div>
+
+        <div id="traceBar" class="sub-bar trace-bar hidden">
+          <div class="trace-controls">
+            <button id="btnTracePrev" class="btn btn-sm">⏮</button>
+            <button id="btnTracePlay" class="btn btn-sm btn-accent">▶ 播放</button>
+            <button id="btnTraceNext" class="btn btn-sm">⏭</button>
+            <input id="traceScrubber" type="range" min="0" max="0" value="0" class="scrubber" />
+            <select id="traceSpeed" class="input select speed-select">
+              <option value="250">慢</option>
+              <option value="90" selected>中</option>
+              <option value="25">快</option>
+            </select>
+            <span id="traceEventBadge" class="badge badge-neutral">READY</span>
+            <span id="traceCounter" class="mono">0/0</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Panel: 2 Focused Tabs -->
+    <aside class="panel panel-right">
+      <div class="tab-bar tab-bar-2">
+        <button class="tab-btn active" data-tab="refs">截图对照与参考库</button>
+        <button class="tab-btn" data-tab="generate">生成谜题与游玩</button>
+      </div>
+
+      <!-- TAB 1: Screenshot Reference Overlay & Ground-Truth Library -->
+      <div id="tab-refs" class="tab-pane">
+        <section class="card">
+          <h2>截图识别与透视对齐</h2>
+          <div id="dropZone" class="drop-zone">
+            <input id="fileInput" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden />
+            <p class="drop-title">点击上传 / 拖拽 / Ctrl+V 粘贴游戏截图</p>
+            <p class="drop-sub">拖动 4 个橙色角点框选面板后可透视对齐或自动识别</p>
+          </div>
+          <div id="screenshotPreviewWrap" class="preview-wrap hidden">
+            <canvas id="quadCanvas"></canvas>
+            <div id="multiThumbStrip" class="thumb-strip hidden"></div>
+            <div class="row-between">
+              <button id="btnResetQuad" class="btn btn-sm btn-ghost">重置四角</button>
+              <button id="btnZoomShot" class="btn btn-sm btn-ghost">放大原图</button>
+              <button id="btnClearScreenshot" class="btn btn-sm btn-ghost">清空</button>
+            </div>
+            <div class="grid-row-2">
+              <label class="field">
+                <span>宽度提示 (可选)</span>
+                <input id="recHintW" type="number" min="1" max="7" class="input input-sm" placeholder="自动" />
+              </label>
+              <label class="field">
+                <span>高度提示 (可选)</span>
+                <input id="recHintH" type="number" min="1" max="7" class="input input-sm" placeholder="自动" />
+              </label>
+            </div>
+            <div class="grid-row-2">
+              <button id="btnWarpOverlay" class="btn btn-accent">透视矫正作底图</button>
+              <button id="btnRecognize" class="btn btn-primary">自动识别并载入</button>
+            </div>
+            <label class="checkbox-field" title="勾选后，如果截图中包含已通关的亮线，识别时会顺带将其载入为当前路径（适合录入参考库）">
+              <input id="recKeepPath" type="checkbox" />
+              <span>保留识别到的已画路径（录入参考库时开启）</span>
+            </label>
+            <div id="recResultBox" class="info-box hidden"></div>
+          </div>
+
+          <label class="field">
+            <span>案例名称</span>
+            <input id="refName" type="text" class="input" placeholder="例如：采石场 #04 白星+消除" />
+          </label>
+          <div class="grid-row-2">
+            <label class="field">
+              <span>所属区域</span>
+              <input id="refArea" type="text" class="input" placeholder="沼泽 / 采石场 / 山顶" />
+            </label>
+            <label class="field">
+              <span>预期结果</span>
+              <select id="refExpected" class="input select">
+                <option value="true">合法正例</option>
+                <option value="false">违规反例</option>
+              </select>
+            </label>
+          </div>
+          <label class="field">
+            <span>备注（规则边界说明）</span>
+            <textarea id="refNotes" rows="2" class="input" placeholder="记录真机结果或边界条件…"></textarea>
+          </label>
+          <label class="checkbox-label">
+            <input id="refIncludePath" type="checkbox" checked />
+            <span id="refPathLabel">附带当前路径作为参考 (0 步)</span>
+          </label>
+          <button id="btnSaveRef" class="btn btn-primary btn-block">保存为参考案例</button>
+        </section>
+
+        <section class="card">
+          <div class="row-between">
+            <h2>参考案例库 (<span id="refCount">0</span>)</h2>
+            <button id="btnVerifyAll" class="btn btn-sm btn-accent">一键回测全部</button>
+          </div>
+          <div id="verifySummary" class="verify-summary hidden"></div>
+          <div id="refList" class="ref-list">
+            <p class="empty-hint">暂无参考案例。</p>
+          </div>
+        </section>
+      </div>
+
+      <!-- TAB 2: Procedural Puzzle Generator & Play Mode -->
+      <div id="tab-generate" class="tab-pane hidden">
+        <section class="card">
+          <h2>游戏外谜题生成器</h2>
+          <div class="grid-row-2">
+            <label class="field">
+              <span>宽 (W)</span>
+              <input id="genW" type="number" min="2" max="6" value="3" class="input" />
+            </label>
+            <label class="field">
+              <span>高 (H)</span>
+              <input id="genH" type="number" min="2" max="6" value="3" class="input" />
+            </label>
+          </div>
+          <div class="grid-row-2">
+            <label class="field">
+              <span>对称模式</span>
+              <select id="genSym" class="input select">
+                <option value="none">无对称</option>
+                <option value="horizontal">水平轴对称</option>
+                <option value="vertical">垂直轴对称</option>
+                <option value="rotational">中心对称</option>
+                <option value="pillar_parallel">圆柱平行双线</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>难度 (解空间精简)</span>
+              <select id="genDiff" class="input select">
+                <option value="easy">简单</option>
+                <option value="medium" selected>中等 (≤4 解)</option>
+                <option value="hard">困难 (1~2 解)</option>
+              </select>
+            </label>
+          </div>
+          <label class="checkbox-label">
+            <input id="genPillar" type="checkbox" />
+            <span>生成柱状卷绕谜题 (Pillar)</span>
+          </label>
+          <span class="field-label">包含元素</span>
+          <div class="elem-checks">
+            <label class="checkbox-label"><input type="checkbox" class="gen-elem" value="hexagon" checked /><span>六边形</span></label>
+            <label class="checkbox-label"><input type="checkbox" class="gen-elem" value="square" checked /><span>色块</span></label>
+            <label class="checkbox-label"><input type="checkbox" class="gen-elem" value="triangle" checked /><span>三角形</span></label>
+            <label class="checkbox-label"><input type="checkbox" class="gen-elem" value="star" /><span>星星</span></label>
+            <label class="checkbox-label"><input type="checkbox" class="gen-elem" value="polyomino" /><span>俄罗斯方块</span></label>
+            <label class="checkbox-label"><input type="checkbox" class="gen-elem" value="negation" /><span>消除符号</span></label>
+            <label class="checkbox-label"><input type="checkbox" class="gen-elem" value="broken" /><span>断边</span></label>
+          </div>
+          <button id="btnGenerate" class="btn btn-primary btn-block">生成谜题（隐藏答案游玩）</button>
+          <div id="genResultBox" class="info-box hidden"></div>
+        </section>
+      </div>
+    </aside>
+  </main>
+
+  <!-- JSON Modal -->
+  <div id="jsonModal" class="modal hidden">
+    <div class="modal-card">
+      <div class="row-between">
+        <h3>谜题 JSON 导入 / 导出</h3>
+        <button id="btnCloseJson" class="btn btn-sm btn-ghost">关闭</button>
+      </div>
+      <textarea id="jsonTextarea" rows="16" class="input mono"></textarea>
+      <div class="modal-actions">
+        <button id="btnCopyJson" class="btn btn-ghost">复制 JSON</button>
+        <button id="btnApplyJson" class="btn btn-primary">应用到棋盘</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Lightbox Modal -->
+  <div id="imgModal" class="modal hidden">
+    <div class="lightbox">
+      <img id="lightboxImg" alt="放大参考截图" />
+      <button id="btnCloseImg" class="btn btn-sm">关闭</button>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "witness-solver"
+version = "0.1.0"
+description = "A decoupled, verified core solver for The Witness panel puzzles."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+vision = [
+    "Pillow>=10.0.0,<12.0.0",
+    "numpy>=1.24.0,<2.0.0",
+    "scipy>=1.11.0,<2.0.0",
+]
+dev = [
+    "pytest>=7.4.0,<9.0.0",
+]
+
+[project.scripts]
+witness-solver = "witness_solver.cli:main"
+witness-solver-ui = "witness_solver.web:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+witness_solver = ["static/*", "models/*.npz"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+addopts = "-ra"

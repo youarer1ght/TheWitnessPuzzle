@@ -1,0 +1,11 @@
+# Core solver, CLI, generator & Web UI use Python 3.10+ standard library only (zero required deps).
+# Install this file to enable screenshot perspective warp, basic recognition, and running tests:
+#   pip install -r requirements.txt
+
+# --- Screenshot Perspective Warp & Basic Recognition ---
+Pillow>=10.0.0,<12.0.0
+numpy>=1.24.0,<2.0.0
+scipy>=1.11.0,<2.0.0
+
+# --- Testing ---
+pytest>=7.4.0,<9.0.0
