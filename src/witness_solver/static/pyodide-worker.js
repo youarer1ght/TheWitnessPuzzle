@@ -40,10 +40,10 @@ from witness_solver.schema import LineColor, Puzzle, SymmetryType
 from witness_solver.solver import NaiveSolver, PrunedSolver
 from witness_solver.symmetry import trace_path
 from witness_solver.validators import diagnose_solution, validate_solution
-from witness_solver.web import _build_presets, _line_map_to_lists
+from witness_solver.web import get_presets, _line_map_to_lists
 
 def _api_presets():
-    return json.dumps({"presets": _build_presets()})
+    return json.dumps({"presets": get_presets()})
 
 def _api_solve(body_json):
     body = json.loads(body_json)
@@ -62,7 +62,7 @@ def _api_solve(body_json):
         find_all=find_all,
         max_solutions=max_solutions,
         record_trace=record_trace,
-        max_trace_events=max_trace,
+        max_trace=max_trace,
     )
     solution_lines = []
     for sol in report.solutions:
@@ -152,7 +152,10 @@ def _api_verify_cases(cases_json):
     return json.dumps({"total": len(cases), "passed": passed, "failed": len(cases) - passed, "results": results})
 `);
     postStatus("浏览器离线求解引擎已就绪！");
-  })();
+  })().catch((err) => {
+    coreReady = null;
+    throw err;
+  });
   return coreReady;
 }
 
@@ -199,7 +202,10 @@ def _api_vision_recognize(body_json):
     return json.dumps(res)
 `);
     postStatus("双 CNN 浏览器视觉识别引擎已就绪！");
-  })();
+  })().catch((err) => {
+    visionReady = null;
+    throw err;
+  });
   return visionReady;
 }
 
