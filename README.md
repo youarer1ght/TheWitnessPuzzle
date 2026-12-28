@@ -1,5 +1,8 @@
 # The Witness Core Solver & Workbench
 
+> **在线体验（GitHub Pages 浏览器离线版，无需安装）**：https://youarer1ght.github.io/TheWitnessPuzzle/
+> *(基于 Pyodide WebAssembly 在浏览器本地直接运行完整 Python 求解器与按需加载的双 CNN 视觉识别，首次打开需加载数秒)*
+
 重构后的 *The Witness*（见证者）面板谜题**四层解耦符号求解器 + 双 CNN 离线截图识别工作台**。核心求解器零第三方依赖，截图识别基于纯 `numpy` 折叠权重（零 PyTorch 运行时依赖），支持从游戏截图一键识别、搜索过程可视化回放、参考库真图微调飞轮与程序化谜题生成。
 
 ## 核心特性

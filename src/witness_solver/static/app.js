@@ -1210,7 +1210,135 @@
     $("refPathLabel").textContent = `附带当前路径作为参考 (${steps} 步)`;
   }
 
+  // Adaptive backend: uses local Python server when available, else seamlessly falls back
+  // to in-browser Pyodide Web Worker (for GitHub Pages static deployment).
+  let backendMode = null; // null | "http" | "pyodide"
+  let backendProbePromise = null;
+  let pyWorker = null;
+  let pyReqId = 0;
+  const pyPending = new Map();
+  const LS_REF_KEY = "witness_solver_refs_v1";
+
+  function loadLocalRefs() {
+    try {
+      const raw = localStorage.getItem(LS_REF_KEY);
+      return raw ? JSON.parse(raw) : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function saveLocalRefs(list) {
+    try {
+      localStorage.setItem(LS_REF_KEY, JSON.stringify(list));
+    } catch (_) {
+      showToast("浏览器本地存储空间已满，请删除部分带截图的旧案例", "err");
+    }
+  }
+
+  function ensurePyWorker() {
+    if (pyWorker) return pyWorker;
+    pyWorker = new Worker("./pyodide-worker.js");
+    pyWorker.onmessage = (e) => {
+      const msg = e.data || {};
+      if (msg.type === "status") {
+        showToast(msg.message, "");
+        return;
+      }
+      const p = pyPending.get(msg.id);
+      if (!p) return;
+      pyPending.delete(msg.id);
+      if (msg.ok) p.resolve(msg.data);
+      else p.reject(new Error(msg.error || "Pyodide 执行失败"));
+    };
+    pyWorker.onerror = (err) => {
+      for (const p of pyPending.values()) p.reject(new Error(err.message || "Pyodide Worker 加载失败"));
+      pyPending.clear();
+    };
+    return pyWorker;
+  }
+
+  function callPyWorker(action, payload = {}) {
+    const w = ensurePyWorker();
+    const id = ++pyReqId;
+    return new Promise((resolve, reject) => {
+      pyPending.set(id, { resolve, reject });
+      w.postMessage({ id, action, payload });
+    });
+  }
+
+  async function detectBackend() {
+    if (backendMode) return backendMode;
+    if (backendProbePromise) return backendProbePromise;
+    backendProbePromise = (async () => {
+      try {
+        const r = await fetch("/api/presets", { method: "GET" });
+        const ct = (r.headers.get("content-type") || "").toLowerCase();
+        if (r.ok && ct.includes("application/json")) {
+          backendMode = "http";
+          return "http";
+        }
+      } catch (_) {
+        // No local Python server -> use browser Pyodide mode
+      }
+      backendMode = "pyodide";
+      return "pyodide";
+    })();
+    return backendProbePromise;
+  }
+
+  async function apiViaPyodide(url, opts = {}) {
+    const method = (opts.method || "GET").toUpperCase();
+    const body = opts.body ? JSON.parse(opts.body) : {};
+
+    if (url === "/api/presets") return callPyWorker("presets");
+    if (url === "/api/solve") return callPyWorker("solve", body);
+    if (url === "/api/validate") return callPyWorker("validate", body);
+    if (url === "/api/generate") return callPyWorker("generate", body);
+    if (url === "/api/vision/warp") return callPyWorker("vision_warp", body);
+    if (url === "/api/vision/recognize") return callPyWorker("vision_recognize", body);
+
+    if (url === "/api/references" && method === "GET") {
+      return { cases: loadLocalRefs() };
+    }
+    if (url === "/api/references" && method === "POST") {
+      const list = loadLocalRefs();
+      const cid = body.id || `case-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+      const rec = {
+        id: cid,
+        name: (body.name || "").trim() || cid,
+        area: (body.area || "").trim(),
+        notes: (body.notes || "").trim(),
+        expected_valid: Boolean(body.expected_valid !== undefined ? body.expected_valid : true),
+        puzzle: body.puzzle,
+        reference_path: body.reference_path || null,
+        corners: body.corners || null,
+        image_url: body.screenshot_data_url || null,
+        created_at: new Date().toISOString(),
+      };
+      const idx = list.findIndex((c) => c.id === cid);
+      if (idx >= 0) list[idx] = rec;
+      else list.unshift(rec);
+      saveLocalRefs(list);
+      return { case: rec };
+    }
+    if (url === "/api/references/verify" && method === "POST") {
+      return callPyWorker("verify_cases", loadLocalRefs());
+    }
+    if (url.startsWith("/api/references/") && method === "DELETE") {
+      const cid = decodeURIComponent(url.slice("/api/references/".length));
+      const next = loadLocalRefs().filter((c) => c.id !== cid);
+      saveLocalRefs(next);
+      return { deleted: cid };
+    }
+    throw new Error(`静态模式不支持接口: ${method} ${url}`);
+  }
+
   async function api(url, opts = {}) {
+    const mode = await detectBackend();
+    if (mode === "pyodide") {
+      return apiViaPyodide(url, opts);
+    }
     const res = await fetch(url, { headers: { "Content-Type": "application/json" }, ...opts });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);

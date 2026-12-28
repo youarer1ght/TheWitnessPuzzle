@@ -16,6 +16,9 @@ venv/
 # Local user reference screenshots & cases (kept local, used for fine-tuning)
 references/
 
+# Generated GitHub Pages static bundle
+site/
+
 # IDE & OS
 .vscode/
 .idea/
